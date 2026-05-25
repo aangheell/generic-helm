@@ -1,0 +1,27 @@
+{{- range $compName, $comp := dict "frontend" .Values.frontend "backend" .Values.backend "database" .Values.database }}
+{{- if $comp.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Values.appName }}-{{ $compName }}
+  labels:
+    app: {{ $.Values.appName | default "unknown" }}
+    component: {{ $compName }}
+    {{- include "app.labels" (dict "Values" $.Values "Release" $.Release) | nindent 4 }}
+spec:
+  type: {{ $comp.serviceType | default "ClusterIP" }}
+  ports:
+    - port: {{ $comp.port }}
+      # This line automatically handles the "optional" nature of targetPort
+      targetPort: {{ $comp.targetPort | default $comp.port }}
+      {{- if and (eq ($comp.serviceType | default "ClusterIP") "NodePort") $comp.nodePort }}
+      nodePort: {{ $comp.nodePort }}
+      {{- end }}
+      protocol: TCP
+      name: {{ $compName }}
+  selector:
+    app: {{ $.Values.appName | default "unknown" }}
+    component: {{ $compName }}
+{{- end }}
+{{- end }}

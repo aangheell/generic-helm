@@ -1,0 +1,30 @@
+{{- if and .Values.serviceAccount.create .Values.serviceAccount.rbac.create }}
+{{- $saName := .Values.serviceAccount.name | default (printf "%s-sa" .Values.appName) }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $saName }}-role
+  labels:
+    {{- include "app.labels" (dict "Values" $.Values "Release" $.Release) | nindent 4 }}
+rules:
+  {{- if .Values.serviceAccount.rbac.rules }}
+  {{- toYaml .Values.serviceAccount.rbac.rules | nindent 2 }}
+  {{- else }}
+  []
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $saName }}-rolebinding
+  labels:
+    {{- include "app.labels" (dict "Values" $.Values "Release" $.Release) | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $saName }}-role
+subjects:
+  - kind: ServiceAccount
+    name: {{ $saName }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

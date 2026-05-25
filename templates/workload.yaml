@@ -1,0 +1,137 @@
+{{- range $compName, $comp := dict "frontend" .Values.frontend "backend" .Values.backend "database" .Values.database }}
+{{- if $comp.enabled }}
+
+{{- if and $comp.persistence.enabled (not $comp.persistence.mountPath) }}
+{{- fail (printf "PERSISTENCE ERROR: You enabled persistence for '%s' but did not provide a 'mountPath'." $compName) }}
+{{- end }}
+
+{{- $kind := $comp.workloadType | default "Deployment" }}
+apiVersion: apps/v1
+kind: {{ $kind }}
+metadata:
+  name: {{ $.Values.appName }}-{{ $compName }}
+  labels:
+    {{- include "app.labels" (dict "Values" $.Values "Release" $.Release "component" $compName) | nindent 4 }}
+spec:
+  replicas: {{ $comp.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app: {{ $.Values.appName | default "unknown" }}
+      component: {{ $compName }}
+  {{- if eq $kind "StatefulSet" }}
+  serviceName: {{ $.Values.appName }}-{{ $compName }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Values.appName | default "unknown" }}
+        component: {{ $compName }}
+    spec:
+      serviceAccountName: {{ $.Values.serviceAccount.name | default (printf "%s-sa" $.Values.appName) }}
+      # Pod-level Security Context (for fsGroup)
+      securityContext:
+        {{- $podSC := dict "fsGroup" $.Values.global.securityContext.fsGroup }}
+        {{- toYaml $podSC | nindent 8 }}
+
+      {{- if $comp.initContainers }}
+      initContainers:
+        {{- range $comp.initContainers }}
+        - name: {{ .name }}
+          image: {{ printf "%s/%s:%s" (.registry | default $.Values.global.registry) .repository .tag }}
+          securityContext:
+            {{- toYaml $.Values.global.securityContext | nindent 12 }}
+          {{- if .resources }}
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          {{- end }}
+          {{- if .volumeMounts }}
+          volumeMounts:
+            {{- toYaml .volumeMounts | nindent 12 }}
+          {{- end }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: {{ $compName }}
+          image: {{ include "app.image" (dict "root" $ "comp" $comp) }}
+
+          {{- /* Probe Logic */}}
+          {{- if $comp.probes.enabled }}
+          livenessProbe:
+            httpGet:
+              path: {{ $comp.probes.livenessPath | default "/healthz" }}
+              port: {{ $comp.probes.port | default $comp.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: {{ $comp.probes.readinessPath | default "/ready" }}
+              port: {{ $comp.probes.port | default $comp.port }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          {{- end }}
+          securityContext:
+            {{- toYaml $.Values.global.securityContext | nindent 12 }}
+          ports:
+            - containerPort: {{ $comp.targetPort | default $comp.port }}
+
+          {{- /* Logic to handle Env Variables (Static, Secret, or ConfigMap) */}}
+          {{- if $comp.envs }}
+          env:
+            {{- range $comp.envs }}
+            - name: {{ .name }}
+              {{- if .valueFrom }}
+              valueFrom:
+                {{- toYaml .valueFrom | nindent 16 }}
+              {{- else }}
+              value: {{ .value | quote }}
+              {{- end }}
+            {{- end }}
+          {{- end }}
+
+          {{- if $comp.resources }}
+          resources:
+            {{- toYaml $comp.resources | nindent 12 }}
+          {{- end }}
+
+          {{- if or $comp.persistence.enabled $comp.extraVolumeMounts }}
+          volumeMounts:
+            {{- if $comp.persistence.enabled }}
+            - name: data
+              mountPath: {{ $comp.persistence.mountPath }}
+            {{- end }}
+            {{- if $comp.extraVolumeMounts }}
+            {{- toYaml $comp.extraVolumeMounts | nindent 12 }}
+            {{- end }}
+          {{- end }}
+        {{- range $comp.sidecars }}
+        - name: {{ .name }}
+          image: {{ printf "%s/%s:%s" (.registry | default $.Values.global.registry) .repository .tag }}
+          securityContext:
+            {{- toYaml $.Values.global.securityContext | nindent 12 }}
+          {{- if .resources }}
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          {{- end }}
+          {{- if .volumeMounts }}
+          volumeMounts:
+            {{- toYaml .volumeMounts | nindent 12 }}
+          {{- end }}
+        {{- end }}
+      {{- if $comp.extraVolumes }}
+      volumes:
+        {{- toYaml $comp.extraVolumes | nindent 8 }}
+      {{- end }}
+  {{- if and (eq $kind "StatefulSet") $comp.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ "ReadWriteOnce" ]
+        storageClassName: {{ $comp.persistence.storageClass }}
+        resources:
+          requests:
+            storage: {{ $comp.persistence.size }}
+  {{- end }}
+---
+{{- end }}
+{{- end }}

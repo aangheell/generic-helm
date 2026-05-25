@@ -1,0 +1,271 @@
+# ==========================================
+# GLOBAL CONFIGURATION
+# ==========================================
+global:
+  namespace: "default"
+  registry: "harbor.my.domain"
+  securityContext:
+    runAsUser: 1000
+    runAsGroup: 3000
+    fsGroup: 2000
+
+appName: "my-app"
+
+# Global Service Account & RBAC
+serviceAccount:
+  create: true
+  name: "" # If blank, defaults to {appName}-sa (e.g., econ-sa)
+  rbac:
+    create: true
+    rules:
+      - apiGroups: [""]
+        resources: ["configmaps", "secrets"]
+        verbs: ["get", "list", "watch"]
+
+# ==========================================
+# GLOBAL CONFIGMAP CONFIGURATION
+# ==========================================
+globalConfig:
+  enabled: true
+  name: "global-app-config"
+  # ------------------------------------------
+  # Global Environment Variables
+  # Add shared key:value pairs below:
+  # data:
+  #   ENVIRONMENT: "production"
+  #   LOG_LEVEL: "info"
+  #   API_URL: "https://api.example.com"
+  # ------------------------------------------
+  data:
+    ENVIRONMENT: "production"
+
+
+# ==========================================
+# 1. FRONTEND CONFIGURATION
+# ==========================================
+frontend:
+  enabled: true
+  image:
+    registry: ""
+    repository: "test/test"
+    tag: ""
+  replicas: 1
+  resources:
+    requests: { memory: "64Mi", cpu: "100m" }
+    limits: { memory: "128Mi", cpu: "250m" }
+  securityContext: {}
+  probes:
+    enabled: true
+    livenessPath: "/healthz"
+    readinessPath: "/ready"
+    port: 80
+  serviceType: "ClusterIP"
+  port: 80
+  targetPort: 80
+  nodePort: ""
+  ingress:
+    enabled: true
+    className: "nginx"
+    annotations: {}
+    hosts:
+      - host: my-app.my.domain
+        paths:
+          - path: /
+            pathType: Prefix
+    tlsSecret: ""
+  labels: {}
+  envs:
+    - name: LOG_LEVEL
+      valueFrom:
+        configMapKeyRef:
+          name: global-app-config  # Your naming convention
+          key: ENVIRONMENT
+    - name: DB_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: db-credentials  # Secret name
+          key: password
+  secrets:
+    - name: "db-credentials"
+      data:
+        username: "admin"
+        password: "password"
+  persistence:
+    # Supported options:
+    # "longhorn"        (Default block storage)
+    # "longhorn-retain" (Retains volume data after pod/chart deletion)
+    # "nas01"           (NFS storage on NAS)
+    enabled: false
+    storageClass: "longhorn"
+    size: ""
+    mountPath: ""
+  extraVolumes: []
+  extraVolumeMounts: []
+  # Developers can add entries below
+  # - name: ""
+  #   registry: ""
+  #   repository: ""
+  #   tag: ""
+  #   volumeMounts: []
+  initContainers: []
+  # - name: "ana"
+  #   registry: ""
+  #  repository: "tempo/tempo"
+  # tag: "v12.0"
+  #  resources:
+  #   requests: { memory: "32Mi", cpu: "50m" }
+  #    limits: { memory: "64Mi", cpu: "100m" }
+  #   volumeMounts: []
+  sidecars: []
+  #- name: "ana-sidecar"
+  #   registry: ""
+  #  repository: "tempo/tempo"
+  #  tag: "v12.0"
+  #  resources:
+  #    requests: { memory: "32Mi", cpu: "50m" }
+  #    limits: { memory: "64Mi", cpu: "100m" }
+  #   volumeMounts: []
+
+
+# ==========================================
+# 2. BACKEND / API CONFIGURATION
+# ==========================================
+backend:
+  enabled: false
+  workloadType: "Deployment" # or StatefulSet
+  image:
+    registry: ""
+    repository: ""
+    tag: ""
+  replicas: 1
+  resources:
+    requests: { memory: "64Mi", cpu: "100m" }
+    limits: { memory: "128Mi", cpu: "250m" }
+  securityContext: {}
+  probes:
+    enabled: true
+    livenessPath: "/healthz"
+    readinessPath: "/ready"
+    port: 80
+  serviceType: "ClusterIP"
+  port: 8080
+  targetPort: ""
+  nodePort: ""
+  labels: {}
+  envs: []
+  #   - name: DB_PASSWORD
+  #     valueFrom:
+  #       secretKeyRef:
+  #         name: econ-frontend-db-credentials  # Secret name
+  #         key: password
+  #   - name: ENV
+  #     valueFrom:
+  #       configMapKeyRef:
+  #         name: global-app-config   # ConfigMap name
+  #         key: ENVIRONMENT
+  secrets: []
+  persistence:
+    enabled: false
+    # Supported options:
+    # "longhorn"        (Default block storage)
+    # "longhorn-retain" (Retains volume data after pod/chart deletion)
+    # "nas01"           (NFS storage on NAS)
+    storageClass: "longhorn"
+    size: ""
+    mountPath: ""
+  extraVolumes: []
+  extraVolumeMounts: []
+  # - name: ""
+  #   registry: ""
+  #   repository: ""
+  #   tag: ""
+  #   resources:
+  #      requests: { memory: "32Mi", cpu: "50m" }
+  #     limits: { memory: "64Mi", cpu: "100m" }
+  #   volumeMounts: []
+  initContainers: []
+  # - name: ""
+  #   registry: ""
+  #   repository: ""
+  #   tag: ""
+  #   volumeMounts: []
+  sidecars: []
+  # - name: ""
+  #   registry: ""
+  #   repository: ""
+  #   tag: ""
+  #   resources:
+  #      requests: { memory: "32Mi", cpu: "50m" }
+  #     limits: { memory: "64Mi", cpu: "100m" }
+  #   volumeMounts: []
+
+# ==========================================
+# 3. DATABASE CONFIGURATION
+# ==========================================
+database:
+  enabled: false
+  workloadType: "StatefulSet" # or Deployment
+  image:
+    registry: ""
+    repository: ""
+    tag: ""
+  serviceType: "ClusterIP"
+  resources:
+    requests: { memory: "64Mi", cpu: "100m" }
+    limits: { memory: "128Mi", cpu: "250m" }
+  securityContext: {}
+  probes:
+    enabled: true
+    livenessPath: "/healthz"
+    readinessPath: "/ready"
+    port: 80
+  port: 5432
+  targetPort: ""
+  nodePort: ""
+  labels: {}
+  envs: []
+  #   - name: DB_PASSWORD
+  #     valueFrom:
+  #       secretKeyRef:
+  #         name: econ-frontend-db-credentials  # Secret name
+  #         key: password
+  #   - name: ENV
+  #     valueFrom:
+  #       configMapKeyRef:
+  #         name: global-app-config   # ConfigMap name
+  #         key: ENVIRONMENT
+  secrets: []
+  persistence:
+    enabled: false
+    # Supported options:
+    # "longhorn"        (Default block storage)
+    # "longhorn-retain" (Retains volume data after pod/chart deletion)
+    # "nas01"           (NFS storage on NAS)
+    storageClass: "longhorn"
+    size: ""
+    mountPath: ""
+  extraVolumes: []
+  extraVolumeMounts: []
+  # - name: ""
+  #   registry: ""
+  #   repository: ""
+  #   tag: ""
+  #   volumeMounts: []
+  initContainers: []
+  # - name: ""
+  #   registry: ""
+  #   repository: ""
+  #   tag: ""
+  #   resources:
+  #      requests: { memory: "32Mi", cpu: "50m" }
+  #     limits: { memory: "64Mi", cpu: "100m" }
+  #   volumeMounts: []
+  sidecars: []
+  # - name: ""
+  #   registry: ""
+  #   repository: ""
+  #   tag: ""
+  #   resources:
+  #      requests: { memory: "32Mi", cpu: "50m" }
+  #     limits: { memory: "64Mi", cpu: "100m" }
+  #   volumeMounts: []

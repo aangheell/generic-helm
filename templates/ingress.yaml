@@ -1,0 +1,46 @@
+{{- range $compName, $comp := dict "frontend" .Values.frontend "backend" .Values.backend "database" .Values.database }}
+{{- if and $comp.enabled $comp.ingress (default false $comp.ingress.enabled) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $.Values.appName }}-{{ $compName }}
+  labels:
+    {{- include "app.labels" (dict "Values" $.Values "Release" $.Release "component" $compName) | nindent 4 }}
+  {{- if $comp.ingress.annotations }}
+  annotations:
+    {{- toYaml $comp.ingress.annotations | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if $comp.ingress.className }}
+  ingressClassName: {{ $comp.ingress.className }}
+  {{- end }}
+  
+  {{- /* TLS Configuration */}}
+  {{- if $comp.ingress.tlsSecret }}
+  tls:
+    - hosts:
+        {{- range $comp.ingress.hosts }}
+        - {{ .host | quote }}
+        {{- end }}
+      secretName: {{ $comp.ingress.tlsSecret }}
+  {{- end }}
+  
+  {{- /* Routing Rules */}}
+  rules:
+    {{- range $comp.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType | default "Prefix" }}
+            backend:
+              service:
+                name: {{ $.Values.appName }}-{{ $compName }}
+                port:
+                  number: {{ $comp.port }}
+          {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}

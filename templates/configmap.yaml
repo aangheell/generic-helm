@@ -1,0 +1,12 @@
+{{- if .Values.globalConfig.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.appName }}-{{ .Values.globalConfig.name }}
+  labels:
+    {{- include "app.labels" (dict "Values" $.Values "Release" $.Release) | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.globalConfig.data }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}
